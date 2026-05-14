@@ -1,0 +1,63 @@
+{
+  "entities": {
+    "KioskSettings": {
+      "title": "Kiosk Settings",
+      "description": "Configuration for the printing kiosk",
+      "type": "object",
+      "properties": {
+        "ratePerPage": { "type": "number" },
+        "transactionFee": { "type": "number" },
+        "status": { "type": "string", "enum": ["online", "offline", "out-of-paper", "error"] },
+        "lastActive": { "type": "number" }
+      },
+      "required": ["ratePerPage", "transactionFee", "status"]
+    },
+    "PrintJob": {
+      "title": "Print Job",
+      "description": "Details of a user's print request",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string" },
+        "fileUrl": { "type": "string" },
+        "pages": { "type": "number" },
+        "copies": { "type": "number" },
+        "collated": { "type": "boolean" },
+        "density": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid", "printing", "completed", "cancelled"] },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["fileName", "pages", "copies", "status", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Payment record for a print job",
+      "type": "object",
+      "properties": {
+        "printJobId": { "type": "string" },
+        "amount": { "type": "number" },
+        "fee": { "type": "number" },
+        "total": { "type": "number" },
+        "method": { "type": "string", "enum": ["coins", "bills", "qr"] },
+        "timestamp": { "type": "number" },
+        "status": { "type": "string", "enum": ["success", "failed"] }
+      },
+      "required": ["printJobId", "amount", "fee", "total", "method", "timestamp", "status"]
+    }
+  },
+  "firestore": {
+    "settings/{kioskId}": {
+      "schema": "KioskSettings",
+      "description": "Settings for each kiosk"
+    },
+    "printJobs/{jobId}": {
+      "schema": "PrintJob",
+      "description": "All print jobs submitted to the system"
+    },
+    "transactions/{txId}": {
+      "schema": "Transaction",
+      "description": "Financial records"
+    }
+  }
+}

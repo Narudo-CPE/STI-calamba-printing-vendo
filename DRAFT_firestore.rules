@@ -1,0 +1,72 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'macarilay.gab18@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Settings rules
+    match /settings/{kioskId} {
+      allow read: if true; // Publicly readable so kiosk can load its config
+      allow write: if isAdmin();
+    }
+
+    // Print Jobs rules
+    match /printJobs/{jobId} {
+      function isValidPrintJob(data) {
+        return data.keys().hasAll(['fileName', 'pages', 'copies', 'status', 'createdAt']) &&
+               data.fileName is string && data.fileName.size() <= 255 &&
+               data.pages is number && data.pages > 0 &&
+               data.copies is number && data.copies > 0 &&
+               data.status in ['pending', 'paid', 'printing', 'completed', 'cancelled'] &&
+               data.createdAt is number;
+      }
+
+      allow create: if true; // Allow anonymous submissions (as per "upload via QR/hotspot")
+      allow read: if true;   // Kiosk needs to see all jobs to pick up its own or display dashboard
+      allow update: if (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid)) && isValidPrintJob(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Transactions rules
+    match /transactions/{txId} {
+      function isValidTransaction(data) {
+        return data.keys().hasAll(['printJobId', 'amount', 'fee', 'total', 'method', 'timestamp', 'status']) &&
+               data.printJobId is string &&
+               data.amount is number &&
+               data.fee is number &&
+               data.total is number &&
+               data.method in ['coins', 'bills', 'qr'] &&
+               data.timestamp is number &&
+               data.status in ['success', 'failed'];
+      }
+
+      allow create: if true; // Kiosk creates transaction on success
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Admin whitelist
+    match /admins/{userId} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow write: if false; // System only or manual entry
+    }
+  }
+}

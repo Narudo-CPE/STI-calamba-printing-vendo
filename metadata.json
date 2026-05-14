@@ -1,0 +1,12 @@
+{
+  "name": "PastelPrint Kiosk",
+  "description": "A smart printing kiosk application with real-time monitoring, pixel-density based pricing, and multiple payment options.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "file_management",
+    "real_time_sync",
+    "payment_processing"
+  ]
+}
