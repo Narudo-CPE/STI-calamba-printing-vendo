@@ -74,6 +74,7 @@ export default function UserKiosk({ settings }: UserKioskProps) {
   const [isCustomizing, setIsCustomizing] = useState(false);
   const [fileId, setFileId] = useState<string | null>(null);
   const [insertedAmount, setInsertedAmount] = useState(0);
+
   const [isProcessing, setIsProcessing] = useState(false);
   const [kioskUrl, setKioskUrl] = useState<string | null>(null);
   const [qrLoaded, setQrLoaded] = useState(false);
@@ -209,22 +210,6 @@ export default function UserKiosk({ settings }: UserKioskProps) {
     return () => clearInterval(interval);
   }, [step]);
 
-  // Poll for payment status when in payment step
-  useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (step === 'payment' && (paymentMethod === 'coins' || paymentMethod === 'bills')) {
-      interval = setInterval(async () => {
-        try {
-          const res = await fetch('/api/payment-status');
-          const data = await res.json();
-          setInsertedAmount(data.totalInserted || 0);
-        } catch (err) {
-          console.error("Poll failed:", err);
-        }
-      }, 1000);
-    }
-    return () => clearInterval(interval);
-  }, [step, paymentMethod]);
 
   const handleSelectLocalFile = async (fileName: string, source: 'storage' | 'uploads' = 'storage') => {
     setAnalyzing(true);
@@ -329,7 +314,12 @@ export default function UserKiosk({ settings }: UserKioskProps) {
   };
 
   const calculateTotal = () => {
-    return getInkCost() + getPaperCost() + (settings.transactionFee || 0);
+    const rawTotal = getInkCost() + getPaperCost() + (settings.transactionFee || 0);
+    // Round to nearest peso for cash payments to simplify physical change dispensing
+    if (paymentMethod === 'coins' || paymentMethod === 'bills') {
+      return Math.round(rawTotal);
+    }
+    return rawTotal;
   };
 
   const getInkCost = () => {
@@ -434,8 +424,41 @@ export default function UserKiosk({ settings }: UserKioskProps) {
     setIsCustomizing(false);
   };
 
+  // Global poll for hardware credits to show balance everywhere
+  useEffect(() => {
+    const interval = setInterval(async () => {
+      try {
+        const response = await fetch('/api/payment-status');
+        if (response.ok) {
+          const data = await response.json();
+          setInsertedAmount(data.totalInserted);
+        }
+      } catch (error) {
+        // Silent error for global poll
+      }
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
   return (
-    <div className="h-full w-full bg-transparent flex flex-col overflow-hidden">
+    <div className="h-full w-full bg-transparent flex flex-col overflow-hidden relative">
+      {/* Global Balance Badge */}
+      <div className="absolute top-4 right-6 z-50 pointer-events-none">
+        <motion.div 
+          initial={{ y: -20, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          className="bg-white/90 backdrop-blur-md px-4 py-2 rounded-2xl shadow-xl border-2 border-[#74b49b] flex items-center gap-3"
+        >
+          <div className="p-1.5 bg-[#74b49b] rounded-lg text-white">
+            <Banknote className="h-4 w-4" />
+          </div>
+          <div className="flex flex-col leading-none">
+            <span className="text-[9px] font-black text-[#5c8a74] uppercase tracking-widest">Balance</span>
+            <span className="text-sm font-black text-[#2d4f41]">₱{insertedAmount.toFixed(2)}</span>
+          </div>
+        </motion.div>
+      </div>
+
       <div className="w-full h-full p-6 flex flex-col items-center justify-center">
         <AnimatePresence mode="wait">
         {step === 'landing' && (

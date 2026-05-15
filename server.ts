@@ -41,7 +41,7 @@ const SERIAL_PATH = process.env.SERIAL_PORT || '/dev/ttyUSB0';
 try {
   hardwarePort = new SerialPort({
     path: SERIAL_PATH,
-    baudRate: 115200,
+    baudRate: 9600,
     autoOpen: true
   });
 
@@ -49,13 +49,22 @@ try {
 
   parser.on('data', (data: string) => {
     console.log('[HARDWARE]:', data);
-    if (data.startsWith('CREDIT_ADDED:')) {
-      const val = parseInt(data.split(':')[1]);
-      totalInserted += val;
-      console.log(`Credit Received: ${val}. Total: ${totalInserted}`);
+    const trimmed = data.trim();
+    if (trimmed.startsWith('CREDIT_ADDED:')) {
+      const val = parseInt(trimmed.split(':')[1]);
+      console.log(`Pulse Received: ${val}`);
     }
-    if (data.startsWith('CHANGE_DISPENSED:')) {
-       console.log('Hopper confirmed dispensing:', data.split(':')[1]);
+    if (trimmed.startsWith('TOTAL:')) {
+      const total = parseInt(trimmed.split(':')[1]);
+      totalInserted = total;
+      console.log(`Hardware Credit Sync: Total is now ₱${totalInserted}`);
+    }
+    if (trimmed.startsWith('RESET_CONFIRMED')) {
+       totalInserted = 0;
+       console.log('Hardware credits cleared.');
+    }
+    if (trimmed.startsWith('DISPENSE_COMPLETE')) {
+       console.log('Hopper confirmed dispensing complete');
     }
   });
 
@@ -92,6 +101,10 @@ const localKioskDir = path.join(__dirname, 'kiosk_storage');
 if (!fs.existsSync(localKioskDir)) {
   fs.mkdirSync(localKioskDir);
 }
+
+app.get("/api/payment-status", (req, res) => {
+  res.json({ totalInserted });
+});
 
 app.get("/api/local-files", (req, res) => {
   // Read both directories
@@ -282,10 +295,6 @@ app.post("/api/upload", upload.single('file'), (req, res) => {
   });
 });
 
-// 2. Get Payment Status (Simulating ESP32 Serial Input)
-app.get("/api/payment-status", (req, res) => {
-  res.json({ totalInserted });
-});
 
 // 3. Reset Payment (For simulation/new transactions)
 app.post("/api/reset-payment", (req, res) => {
@@ -343,7 +352,12 @@ app.post("/api/process-transaction", (req, res) => {
   // COMMAND ESP32 TO DISPENSE CHANGE
   if (hardwarePort && hardwarePort.isOpen) {
     hardwarePort.write(`DISPENSE:${change}\n`);
-    console.log(`Sent DISPENSE:${change} to hardware`);
+    // Also reset the internal counter after successful job
+    setTimeout(() => {
+        hardwarePort.write(`RESET\n`);
+        totalInserted = 0;
+    }, 1000);
+    console.log(`Sent DISPENSE:${change} and RESET to hardware`);
   } else {
     // Logic: dispense 5s first, then 1s (Simulated)
     const p5 = Math.floor(change / 5);
